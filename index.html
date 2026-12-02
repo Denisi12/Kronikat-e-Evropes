@@ -48,11 +48,19 @@ td.r,th.r{text-align:right}
 .war{color:var(--red)}
 .good{color:var(--green)}
 .tbl{overflow-x:auto}
+label{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:.9rem}
+#toast{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:6;display:flex;flex-direction:column;gap:6px;align-items:center;pointer-events:none;width:min(520px,92vw)}
+#toast div{background:var(--panel);border:1px solid var(--gold);color:var(--fg);border-radius:6px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,.5);text-align:center;animation:tin .25s ease-out}
+@keyframes tin{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+input,textarea{font:inherit;font-size:16px;background:var(--panel2);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:8px 10px;width:100%}
+textarea{height:130px;font-family:ui-monospace,monospace;font-size:12px}
+input:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
 @media(max-width:560px){footer{grid-template-columns:1fr}.ctl{justify-content:flex-start}}
 </style>
 
 <header id="top">
   <div class="it"><span class="lb">Data</span><span class="v"><b>Dita <span id="sDay">1</span> · <span id="sHour">00:00</span></b> <small>Viti <span id="sYear">1200</span></small></span></div>
+  <div class="it"><span class="lb">Kapiteni</span><span class="v"><b id="sName">–</b></span></div>
   <div class="it" id="iMerc" hidden><span class="lb">Shërbim</span><span class="v"><b id="sMerc"></b></span></div>
   <div class="it" id="iGold"><span class="lb">Flori</span><span class="v"><b id="sGold">0</b></span></div>
   <div class="it"><span class="lb">Trupa</span><span class="v"><b id="sTroops">0</b> <small id="sBreak"></small></span></div>
@@ -60,7 +68,7 @@ td.r,th.r{text-align:right}
   <div class="it"><span class="lb">Fuqia</span><span class="v"><b id="sPow"></b></span></div>
   <div class="it"><span class="lb">Të ardhura</span><span class="v"><b id="sInc"></b></span></div>
   <div class="it"><span class="lb">Mallra</span><span class="v"><b id="sCargo"></b></span></div>
-  <div class="it"><span class="lb">Famë</span><span class="v"><b id="sRen"></b></span></div>
+  <div class="it"><span class="lb">Famë</span><span class="v"><b id="sRen"></b> <small>të njohin <span id="sKnown">0</span></small></span></div>
   <div class="it"><span class="lb">Qytete</span><span class="v"><b><span id="sCities">0</span>/6</b></span></div>
   <div class="it"><span class="lb">Afër</span><span class="v"><b id="sNear"></b></span></div>
 </header>
@@ -79,9 +87,11 @@ td.r,th.r{text-align:right}
     <button id="bGenerals">Gjeneralët</button>
     <button id="bKingdoms">Mbretëritë</button>
     <button id="bDipl">Diplomacia</button>
+    <button id="bSave">Ruaj</button>
   </div>
 </footer>
 
+<div id="toast"></div>
 <div id="modal"><div id="box"></div></div>
 
 <script>
@@ -264,7 +274,7 @@ function init(){
      troops:{b:0,m:12,a:4,k:0},banditPrisoners:0,generals:[],rulers:Object.fromEntries(Object.entries(RULERS).map(([id,r])=>[id,{...r,id,home:id,current:id,status:'ruling'}])),
      kingdoms:Object.fromEntries(Object.keys(RULERS).map(f=>[f,{conquered:false,level:0,cities:CITIES.filter(c=>c.fac0===f).length}])),won:false,
      cargo:[0,0,0],hostile:{},hostileKind:{},warUntil:{},log:[],morale:70,
-     rel:Object.fromEntries(STATES.map(f=>[f,50])),srel:{},wars:[],merc:null,tradeUnits:0,day0:1};
+     rel:Object.fromEntries(STATES.map(f=>[f,50])),srel:{},wars:[],merc:null,tradeUnits:0,day0:1,player:null,known:{},started:false};
   STATES.forEach((a,i)=>STATES.slice(i+1).forEach(b=>{g.srel[pk(a,b)]=clampValue(55+ri(-14,14),20,90)}));
   ENMITY.forEach(([a,b,d])=>{const k=pk(a,b);if(k in g.srel)g.srel[k]=clampValue(g.srel[k]+d,5,95)});
   acc=0;lastHour=-1;post=[];bPool=null;
@@ -419,6 +429,161 @@ function drawBorders(z){
     cx.restore();
   });
 }
+/* ---------- ikonat e hartës ---------- */
+const OUT='#14100c';
+function _ell(c,x,y,rx,ry,fill){c.fillStyle=fill;c.beginPath();c.ellipse(x,y,rx,ry,0,0,6.3);c.fill();c.strokeStyle=OUT;c.lineWidth=.8;c.stroke()}
+function _poly(c,pts,fill,st){c.fillStyle=fill;c.beginPath();pts.forEach((q,i)=>i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]));c.closePath();c.fill();if(st!==false){c.strokeStyle=OUT;c.lineWidth=.8;c.stroke()}}
+function _line(c,x1,y1,x2,y2,col,w){c.strokeStyle=col;c.lineWidth=w;c.lineCap='round';c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke()}
+function _horse(c,body,dark,sc){
+  c.save();if(sc)c.scale(sc,sc);
+  [[-7,-1],[-4.5,1],[5,-1],[7.5,1]].forEach(([x,o])=>_line(c,x,-6,x+o*.6,0,dark,1.9));
+  _poly(c,[[-9,-9],[-14,-5],[-12.5,-1],[-9,-6]],dark);
+  _ell(c,0,-8,9.5,4.6,body);
+  _poly(c,[[6,-10],[10,-18],[13.5,-17],[14,-13],[10.5,-11.5],[8.5,-6]],body);
+  _poly(c,[[11.5,-17.5],[16,-14.5],[15.5,-11.5],[12.5,-12]],body);
+  _poly(c,[[9.2,-18],[10.6,-21],[11.8,-18]],dark);
+  _line(c,6.8,-10.6,10.2,-18,dark,1.4);
+  c.restore();
+}
+function ic_king(c){
+  _horse(c,'#ece6d4','#8a8574');
+  _poly(c,[[-7,-11],[7,-11],[8,-4],[-8,-4]],'#9b1f24');
+  _line(c,-8,-4,8,-4,'#e4c15a',1.3);
+  _poly(c,[[-1,-14],[-9,-11],[-12,-19],[-3,-23]],'#5b2a86');
+  _poly(c,[[-2.5,-12],[3.5,-12],[4,-21],[-2.5,-21]],'#c23a3a');
+  _line(c,-2.5,-16,4,-16,'#e4c15a',1.2);
+  _ell(c,.8,-24,2.9,2.9,'#f1c9a0');
+  _poly(c,[[-2,-26],[-2,-30],[-.6,-27.6],[.8,-30.5],[2.2,-27.6],[3.6,-30],[3.6,-26]],'#ffd35a');
+  _line(c,4.5,-20,7,-37,'#d9d4c4',1.3);
+  _poly(c,[[7,-37],[15,-35],[7,-32.5]],'#ffd35a');
+}
+function ic_knight(c,col){
+  _horse(c,'#5a4631','#2c2218');
+  _poly(c,[[-7,-11],[7,-11],[8,-4],[-8,-4]],col);
+  _line(c,-8,-4,8,-4,'#f1e6c0',1.1);
+  _poly(c,[[-2.5,-12],[3.5,-12],[4,-21],[-2.5,-21]],'#9aa0a8');
+  _ell(c,.8,-24,3,3.1,'#aeb4bc');
+  _line(c,1,-24.5,4,-24.5,OUT,.9);
+  _poly(c,[[-6,-20],[-2.5,-20],[-2.5,-13],[-4.2,-11],[-6,-13]],col);
+  _line(c,4.5,-20,7,-38,'#d9d4c4',1.3);
+  _poly(c,[[7,-38],[15,-36],[7,-33.5]],col);
+}
+function ic_cart(c,col){
+  _line(c,-9,-3,-15,-6,'#5a3d25',1.5);
+  _poly(c,[[-9,-5],[10,-5],[8.5,-12],[-7.5,-12]],'#8a5a30');
+  c.fillStyle='#eadfc2';c.beginPath();c.moveTo(-8,-12);c.quadraticCurveTo(0,-24,9,-12);c.closePath();c.fill();c.strokeStyle=OUT;c.lineWidth=.8;c.stroke();
+  [-5,6].forEach(x=>{c.strokeStyle=OUT;c.lineWidth=.8;c.fillStyle='#d9c18a';c.beginPath();c.arc(x,-3.6,3.7,0,6.3);c.fill();c.stroke();c.beginPath();c.moveTo(x-3.7,-3.6);c.lineTo(x+3.7,-3.6);c.moveTo(x,-7.3);c.lineTo(x,.1);c.stroke()});
+  _line(c,8.5,-12,8.5,-23,'#3a2a1a',1);_poly(c,[[8.5,-23],[15,-21.2],[8.5,-19.5]],col);
+}
+function _legs(c,col){_line(c,-1.6,-8,-2.6,0,col||'#3a2c1e',2.3);_line(c,1.6,-8,2.6,0,col||'#3a2c1e',2.3)}
+function ic_archer(c,tunic,hood){ // Robin Hood
+  _legs(c);
+  _poly(c,[[-4,-8],[4,-8],[3.6,-19.5],[-3.6,-19.5]],tunic||'#3f8a3c');
+  _line(c,-3.8,-12.5,3.8,-12.5,'#6b4a25',1.4);
+  _poly(c,[[-5.2,-19],[-3.2,-20.2],[-1.2,-12],[-3.4,-11]],'#7a5230');
+  _line(c,-4.4,-20,-5,-23.6,'#e8e0c4',.9);_line(c,-3.4,-20.4,-3.2,-24,'#e8e0c4',.9);
+  _ell(c,0,-23,2.8,2.8,'#f1c9a0');
+  _poly(c,[[-3.6,-22.5],[.4,-31],[3.6,-22.5],[2.2,-25],[-2.2,-25]],hood||'#2f6e32');
+  _line(c,.8,-29,4.6,-31,'#c0392b',1.1);
+  c.strokeStyle='#6b4a25';c.lineWidth=1.6;c.beginPath();c.arc(3,-15.5,8.4,-1.15,1.15);c.stroke();
+  c.strokeStyle='#eee';c.lineWidth=.6;c.beginPath();c.moveTo(3+8.4*Math.cos(-1.15),-15.5+8.4*Math.sin(-1.15));c.lineTo(3+8.4*Math.cos(1.15),-15.5+8.4*Math.sin(1.15));c.stroke();
+  _line(c,2,-17,11.4,-15.5,tunic||'#3f8a3c',1.9);
+}
+function ic_monk(c){
+  _poly(c,[[-5.5,0],[5.5,0],[3.8,-19],[-3.8,-19]],'#6b4a2c');
+  _line(c,-4,-11,4,-11,'#e8dcc0',1.4);
+  _ell(c,0,-22,3.2,3.2,'#f1c9a0');
+  _poly(c,[[-4.4,-21],[-3.2,-27],[0,-28.5],[3.2,-27],[4.4,-21],[2.5,-23.5],[-2.5,-23.5]],'#5a3c22');
+  _line(c,7,-1,7,-27,'#8b6a3a',1.5);_line(c,4.4,-23,9.6,-23,'#8b6a3a',1.5);
+  _line(c,3,-14,6,-15,'#6b4a2c',1.8);
+  _poly(c,[[-6.5,-7],[-9,-3],[-5.5,-3]],'#d9d4c4');
+}
+function ic_merc(c){
+  _legs(c,'#3a3a40');
+  _poly(c,[[-4,-8],[4,-8],[3.6,-19.5],[-3.6,-19.5]],'#8a8e96');
+  _line(c,-3.6,-14,3.6,-14,'#5a5e66',1.1);
+  _ell(c,0,-23,2.8,2.8,'#f1c9a0');
+  _poly(c,[[-4.2,-23],[-3,-27.5],[0,-29],[3,-27.5],[4.2,-23],[5.6,-23],[5.6,-22],[-5.6,-22],[-5.6,-23]],'#9aa0a8');
+  _line(c,5,0,7.5,-34,'#d9d4c4',1.3);_poly(c,[[7.2,-34],[8.8,-34],[8,-38]],'#e8e8e8');
+  _ell(c,-5.6,-14,4.2,4.8,'#8c1f1f');_line(c,-5.6,-18.5,-5.6,-9.5,'#e4c15a',1);
+}
+function ic_horsearcher(c){
+  _horse(c,'#8a6a45','#3d2c1b');
+  _poly(c,[[-6,-11],[5,-11],[6,-5],[-7,-5]],'#b8472f');
+  _poly(c,[[-2.5,-12],[3.5,-12],[4,-20],[-2.5,-20]],'#2f5d8a');
+  _ell(c,.8,-23,2.8,2.8,'#e0b890');
+  _poly(c,[[-2.4,-24],[.8,-31],[4,-24]],'#b8472f');
+  c.strokeStyle='#6b4a25';c.lineWidth=1.5;c.beginPath();c.arc(5,-18,7.5,-1.15,1.15);c.stroke();
+  _line(c,3,-18,12.4,-18,'#2f5d8a',1.7);
+}
+function ic_skier(c){
+  _line(c,-11,0,11,-2.5,'#8b6a3a',1.7);_line(c,-9,-3.5,10,-6,'#8b6a3a',1.7);
+  _line(c,-1,-6,-3,-13,'#2f4f7a',2.4);_line(c,2,-6,3,-13,'#2f4f7a',2.4);
+  _poly(c,[[-4.5,-13],[4.5,-13],[3.6,-23],[-3.6,-23]],'#e8eef2');
+  _ell(c,.5,-26,2.8,2.8,'#f1c9a0');
+  _poly(c,[[-3,-27],[.5,-31.5],[4,-27],[2,-28.4],[-1.4,-28.4]],'#2f4f7a');
+  _line(c,3,-20,10,-9,'#6b4a25',1.2);_line(c,-3,-20,-9,-7,'#6b4a25',1.2);
+  _line(c,-4,-23,4,-23,'#2f4f7a',1);
+}
+function ic_javelin(c){
+  _legs(c);
+  _poly(c,[[-4,-8],[4,-8],[3.6,-19.5],[-3.6,-19.5]],'#a8522f');
+  _line(c,-3.8,-12.5,3.8,-12.5,'#3a2c1e',1.3);
+  _ell(c,0,-23,2.8,2.8,'#e0b890');
+  _poly(c,[[-3.2,-24],[0,-28.5],[3.2,-24]],'#8c1f1f');
+  _line(c,4,-2,8,-33,'#d9d4c4',1.2);_line(c,6,-3,10.5,-31,'#d9d4c4',1.2);
+  _poly(c,[[7.6,-33],[8.8,-33.2],[8.3,-37]],'#e8e8e8');
+  _ell(c,-5.6,-14,4,4.6,'#6b4a25');
+}
+function ic_bird(c){
+  _line(c,-8,0,8,-6,'#5a3d25',2);_line(c,-3,-3,-6,-9,'#5a3d25',1.5);
+  _ell(c,0,-12,6.2,4.6,'#8b6a45');
+  _poly(c,[[-5,-12],[-13,-17],[-12,-10]],'#6b4a2c');
+  _ell(c,6,-15.5,3.2,3,'#8b6a45');
+  _poly(c,[[8.6,-16.4],[13,-17.5],[8.9,-14.6]],'#e4c15a');
+  _poly(c,[[-1,-12],[3,-6],[-4,-8]],'#6b4a2c');
+  c.fillStyle='#14100c';c.beginPath();c.arc(6.6,-16,.8,0,6.3);c.fill();
+  _line(c,14,-21,14,-25,'#ffd35a',1);_line(c,16,-20,16,-26,'#ffd35a',1);
+}
+function ic_brigand(c){
+  _legs(c);
+  _poly(c,[[-5.5,-7],[5.5,-7],[4,-21],[-4,-21]],'#3a3128');
+  _line(c,-4,-12.5,4,-12.5,'#6b4a25',1.4);
+  _poly(c,[[-4.6,-21],[-3.2,-28],[0,-30],[3.2,-28],[4.6,-21],[2.4,-22.5],[-2.4,-22.5]],'#2b241c');
+  _ell(c,0,-24.4,2.4,2.2,'#d8b48c');c.fillStyle='#14100c';c.fillRect(-1.4,-25,.9,.9);c.fillRect(.5,-25,.9,.9);
+  _line(c,3.5,-16,8,-22,'#3a3128',1.8);_line(c,7,-6,9,-26,'#7a5230',2.2);_ell(c,9,-27,2.2,2.6,'#6b4a25');
+}
+function bandIcon(name){
+  const n=name||'';
+  if(/Robin|Fulk|Kotero/.test(n))return [ic_archer];
+  if(/Eustace/.test(n))return [ic_monk];
+  if(/Brabançon|Routiers/.test(n))return [ic_merc];
+  if(/kumanë/.test(n))return [ic_horsearcher];
+  if(/Birkebein/.test(n))return [ic_skier];
+  if(/Almogav/.test(n))return [ic_javelin];
+  if(/Solovej/.test(n))return [ic_bird];
+  return [ic_brigand];
+}
+function drawPartyIcon(p,k){
+  if(p._lx!==undefined&&Math.abs(p.x-p._lx)>.02)p.face=p.x>p._lx?1:-1;
+  p._lx=p.x;const f=p.face||1;
+  cx.save();cx.translate(p.x,p.y+4*k);cx.scale(k*.95*f,k*.95);
+  cx.fillStyle='rgba(0,0,0,.4)';cx.beginPath();cx.ellipse(0,0,11,3.2,0,0,6.3);cx.fill();
+  const danger=p.type==='ban'||(p.type==='pat'&&g.hostile[p.fac]);
+  if(danger){cx.strokeStyle='rgba(232,80,60,.9)';cx.lineWidth=1.4;cx.beginPath();cx.ellipse(0,0,12.5,4,0,0,6.3);cx.stroke()}
+  if(p.type==='car')ic_cart(cx,FAC[p.fac]?FAC[p.fac][1]:'#aaa');
+  else if(p.type==='ban')bandIcon(p.name)[0](cx);
+  else ic_knight(cx,FAC[p.fac]?FAC[p.fac][1]:'#888');
+  cx.restore();
+}
+function drawPlayerIcon(k){
+  if(g._lx!==undefined&&Math.abs(g.x-g._lx)>.02)g.face=g.x>g._lx?1:-1;
+  g._lx=g.x;const f=g.face||1;
+  cx.save();cx.translate(g.x,g.y+4*k);cx.scale(k*1.05*f,k*1.05);
+  cx.fillStyle='rgba(0,0,0,.45)';cx.beginPath();cx.ellipse(0,0,12,3.4,0,0,6.3);cx.fill();
+  cx.strokeStyle='#ffd35a';cx.lineWidth=1.6;cx.beginPath();cx.ellipse(0,0,13.5,4.4,0,0,6.3);cx.stroke();
+  ic_king(cx);cx.restore();
+}
 function draw(){
   const d=cv._d||1,z=cam.z,k=1/Math.sqrt(z*.6);
   cx.setTransform(1,0,0,1,0,0);
@@ -501,13 +666,7 @@ function draw(){
     cx.globalAlpha=1;
   }
   // palët e tjera
-  parties.forEach(p=>{
-    if(p.type==='car'){cx.fillStyle=FAC[p.fac]?FAC[p.fac][1]:'#aaa';cx.fillRect(p.x-3*k,p.y-3*k,6*k,6*k)}
-    else{
-      cx.fillStyle=p.type==='ban'?'#222':FAC[p.fac][1];cx.strokeStyle='#e8503c';cx.lineWidth=2*k;
-      cx.beginPath();cx.moveTo(p.x,p.y-9*k);cx.lineTo(p.x+8*k,p.y+6*k);cx.lineTo(p.x-8*k,p.y+6*k);cx.closePath();cx.fill();cx.stroke();
-    }
-  });
+  parties.slice().sort((a,b)=>a.y-b.y).forEach(p=>drawPartyIcon(p,k));
   // Lojtari: anija shfaqet vetvetiu sapo hyn në ujë.
   if(!onLand(g.x,g.y)){
     cx.save();cx.translate(g.x,g.y);cx.scale(k,k);
@@ -517,12 +676,7 @@ function draw(){
     cx.fillStyle='#f0d99c';cx.beginPath();cx.moveTo(-1,-13);cx.lineTo(-1,0);cx.lineTo(-10,0);cx.closePath();cx.fill();
     cx.fillStyle='#fff0c7';cx.beginPath();cx.moveTo(1,-11);cx.lineTo(1,-1);cx.lineTo(9,-1);cx.closePath();cx.fill();
     cx.strokeStyle='#382b1d';cx.lineWidth=1;cx.beginPath();cx.moveTo(0,-15);cx.lineTo(0,1);cx.stroke();cx.restore();
-  }else{
-    cx.fillStyle='#ffd35a';cx.strokeStyle='#14100c';cx.lineWidth=2.5*k;
-    cx.beginPath();cx.arc(g.x,g.y,8*k,0,6.3);cx.fill();cx.stroke();
-    cx.fillStyle='#14100c';cx.fillRect(g.x-k,g.y-15*k,2*k,9*k);
-    cx.fillStyle='#ffd35a';cx.fillRect(g.x+k,g.y-15*k,9*k,6*k);
-  }
+  }else drawPlayerIcon(k);
 }
 
 /* ---------- lëvizja & koha ---------- */
@@ -584,8 +738,8 @@ function daily(){
   if(parties.filter(p=>p.type==='ban').length<9+Math.floor(g.renown/60)&&Math.random()<.35)spawnBandit();
   Object.keys(g.hostile).forEach(f=>{if(g.hostile[f]&&Math.random()<.35)spawnPatrol(f)});
   if(parties.length>60)parties.shift();
-  mercCheck();
-  hud();
+  fameDaily();mercCheck();
+  hud();saveGame();
 }
 
 /* ---------- stoku, tregtia mes shteteve, rekrutët ---------- */
@@ -630,6 +784,7 @@ function relPl(f,dv){
   return g.rel[f];
 }
 function declareOnPlayer(f,kind,dur){
+  learnYou(f);
   g.hostile[f]=true;g.hostileKind[f]=kind;
   if(dur)g.warUntil[f]=g.day+dur;else delete g.warUntil[f];
 }
@@ -639,7 +794,7 @@ function peaceWithPlayer(f,msg){
   if(msg)say(msg);
 }
 function declareStateWar(a,b){
-  g.wars.push({a,b,start:g.day,end:g.day+ri(25,90),sa:0,sb:0});
+  g.wars.push({a,b,start:g.day,end:g.day+ri(40,140),sa:0,sb:0});
   g.srel[pk(a,b)]=Math.min(g.srel[pk(a,b)],20);
   say(FAC[a][0]+' i shpalli luftë '+FAC[b][0]+'.');
   syncMerc();
@@ -647,20 +802,51 @@ function declareStateWar(a,b){
 function endStateWar(w){
   g.wars=g.wars.filter(x=>x!==w);
   g.srel[pk(w.a,w.b)]=45;
-  const cnt=f=>CITIES.filter(c=>c.fac===f).length,sa=cnt(w.a)+w.sa*.5,sb=cnt(w.b)+w.sb*.5;
-  const win=sa>=sb?w.a:w.b,lose=win===w.a?w.b:w.a,sw=Math.max(sa,sb),sl=Math.min(sa,sb);
-  let msg='Mbretërit bënë paqe: '+FAC[w.a][0]+' dhe '+FAC[w.b][0]+'.';
-  const loserCities=CITIES.filter(c=>c.fac===lose&&c.id!==CAPITAL[lose]);
-  if(sw>sl*1.3&&cnt(lose)>2&&loserCities.length&&Math.random()<.4){
-    const winCities=CITIES.filter(c=>c.fac===win);let best=null,bd=1e9;
-    loserCities.forEach(c=>winCities.forEach(x=>{const d=Math.hypot(c.x-x.x,c.y-x.y);if(d<bd){bd=d;best=c}}));
-    if(best&&bd<520){best.fac=win;buildBorders();msg+=' '+FAC[win][0]+' mori '+best.name+'.'}
-  }
-  say(msg);syncMerc();
+  say('Mbretërit bënë paqe: '+FAC[w.a][0]+' dhe '+FAC[w.b][0]+'.');
+  syncMerc();
+}
+// Gjatë luftës shtetet marrin qytete nga njëri-tjetri; kush humbet të gjitha qytetet, shuhet.
+function warConquestDaily(){
+  const cnt=f=>CITIES.filter(c=>c.fac===f).length;
+  g.wars.slice().forEach(w=>{
+    if(!g.wars.includes(w)||!alive(w.a)||!alive(w.b))return;
+    if(g.day-w.start>12&&Math.random()<.025){endStateWar(w);return}
+    if(Math.random()>.07)return;
+    const sa=cnt(w.a)+w.sa*.5+1,sb=cnt(w.b)+w.sb*.5+1;
+    const att=Math.random()<sa/(sa+sb)?w.a:w.b,def=att===w.a?w.b:w.a;
+    const mine=CITIES.filter(c=>c.fac===att);let best=null,bd=1e9;
+    CITIES.filter(c=>c.fac===def).forEach(c=>mine.forEach(x=>{const d=Math.hypot(c.x-x.x,c.y-x.y);if(d<bd){bd=d;best=c}}));
+    if(!best||bd>520)return;
+    const wasCap=best.id===CAPITAL[def];
+    best.fac=att;best.lvl=1;best.garr=20+best.pop*22;
+    if(att===w.a)w.sa++;else w.sb++;
+    say(FAC[att][0]+' pushtoi '+best.name+' nga '+FAC[def][0]+'.');
+    buildBorders();
+    if(!alive(def))eliminateState(def,att);
+    else if(wasCap){
+      const r=g.rulers[def];
+      if(r&&r.named!==false&&r.status==='ruling'&&Math.random()<.4){markRuler(r,'dead');say('Mbreti '+r.name+' ra me kryeqytetin.');succeedAll()}
+    }
+  });
+}
+function notify(t){
+  const d=document.createElement('div');d.innerHTML=t;$('toast').appendChild(d);
+  setTimeout(()=>{d.style.transition='opacity .5s';d.style.opacity=0;setTimeout(()=>d.remove(),600)},8000);
+}
+function eliminateState(f,by){
+  say(FAC[f][0]+' u shua: '+FAC[by][0]+' i pushtoi të gjitha tokat.');
+  notify('<b>Lajm:</b> '+FAC[f][0]+' u shua. '+FAC[by][0]+' i pushtoi të gjitha tokat.');
+  const r=g.rulers[f];if(r&&r.status==='ruling')markRuler(r,'dead');
+  g.wars=g.wars.filter(w=>w.a!==f&&w.b!==f);
+  if(g.hostile[f])peaceWithPlayer(f);
+  parties=parties.filter(p=>p.fac!==f);
+  if(g.merc&&g.merc.fac===f){g.merc=null;say('Shërbimi yt mercenar mbaroi: shteti u shua.')}
+  syncMerc();
 }
 function diplomacyDaily(){
   g.wars=g.wars.filter(w=>alive(w.a)&&alive(w.b));
   g.wars.slice().forEach(w=>{if(g.day>=w.end)endStateWar(w)});
+  warConquestDaily();
   const AL=STATES.filter(alive);
   AL.forEach((a,i)=>{for(let j=i+1;j<AL.length;j++){
     const b=AL[j],k=pk(a,b);let r=g.srel[k];
@@ -677,9 +863,9 @@ function diplomacyDaily(){
     const r=g.rel[f];
     if(r<50)g.rel[f]=Math.min(50,r+.1);else if(r>50)g.rel[f]=Math.max(50,r-.1);
     if(g.merc&&g.merc.fac===f)return;
-    if(g.rel[f]<40&&Math.random()<(40-g.rel[f])/40*.04+.01){
+    if(g.known[f]&&g.rel[f]<40&&Math.random()<(40-g.rel[f])/40*.04+.01){
       const dur=ri(15,45);declareOnPlayer(f,'declared',dur);
-      say(FAC[f][0]+' të shpalli luftë për '+dur+' ditë! (raporti nën 40)');
+      say(FAC[f][0]+' i shpalli luftë '+PN()+' për '+dur+' ditë! (raporti nën 40)');
     }
   });
 }
@@ -741,6 +927,124 @@ function rightHandSuccession(f){
     show('<h2>Mbreti vdiq</h2><div>Fisnikët zgjodhën një tjetër për fron. Ti mbetesh krahu i djathtë i mbretit të ri.</div><div class="row"><button data-a="end">Vazhdo</button></div>');
   }
 }
+
+const ACTX={};
+/* ---------- llogaria, fama, ruajtja ---------- */
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PN=()=>esc(g&&g.player?g.player.full:'Kapiteni');
+function learnYou(f,why){
+  if(!g.known||f==='pl'||!(f in g.rel)||g.known[f])return;
+  g.known[f]=true;
+  say(FAC[f][0]+' e mësoi emrin tënd: <b>'+PN()+'</b>'+(why?' ('+why+')':'')+'.');
+}
+function knownCount(){return g&&g.known?STATES.filter(f=>alive(f)&&g.known[f]).length:0}
+function fameDaily(){
+  const r=g.renown;if(r<=0)return;
+  STATES.forEach(f=>{
+    if(!alive(f)||g.known[f])return;
+    const nb=STATES.some(o=>g.known[o]&&NEIGH.has(pk(f,o)));
+    if(Math.random()<r/(r+600)*.06*(nb?2.5:1))learnYou(f,'fama jote: '+Math.round(r));
+  });
+}
+const SAVE_KEY='kronikat-e-evropes-save-v1',PROFILE_KEY='kronikat-e-evropes-profile';
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}}
+function lsDel(k){try{localStorage.removeItem(k)}catch(e){}}
+function snapshot(){
+  return{v:1,t:Date.now(),acc,speed,n:CITIES.length,
+    g:Object.assign({},g,{tcity:g.tcity?g.tcity.id:null,chase:g.chase?parties.indexOf(g.chase):-1}),
+    cities:CITIES.map(c=>({fac:c.fac,lvl:c.lvl,stock:c.stock,rec:c.rec,garr:c.garr})),
+    parties:parties.map(p=>Object.assign({},p,{t:p.t?p.t.id:null}))};
+}
+function saveGame(){
+  if(!g||!g.started)return false;
+  try{return lsSet(SAVE_KEY,JSON.stringify(snapshot()))}catch(e){return false}
+}
+function validSnap(s){return !!(s&&s.v===1&&s.n===CITIES.length&&s.g&&s.g.player&&Array.isArray(s.parties)&&Array.isArray(s.cities)&&s.cities.length===CITIES.length)}
+function restoreSnapshot(s){
+  if(!validSnap(s))return false;
+  try{
+    init();
+    g=s.g;g.tcity=(g.tcity!=null&&g.tcity>=0)?CITIES[g.tcity]:null;
+    CITIES.forEach((c,i)=>Object.assign(c,s.cities[i]));
+    parties=s.parties.map(p=>Object.assign({},p,{t:(p.t!=null)?CITIES[p.t]:null}));
+    g.chase=(g.chase>=0&&parties[g.chase])?parties[g.chase]:null;
+    g.known=g.known||{};
+    acc=s.acc||0;speed=s.speed||1;running=false;lastHour=-1;post=[];bPool=null;
+    buildBorders();return true;
+  }catch(e){init();return false}
+}
+function loadSaved(){const raw=lsGet(SAVE_KEY);if(!raw)return null;try{return JSON.parse(raw)}catch(e){return null}}
+function afterRestore(){
+  closeModal();setRun(false);
+  $('log').innerHTML=g.log.map(l=>'<div>'+l+'</div>').join('');
+  cam.follow=true;
+  if(cam.ready){const[vw,vh]=vsize();cam.x=g.x-vw/cam.z/2;cam.y=g.y-vh/cam.z/2;clampCam()}
+  hud();
+}
+function accountForm(msg){
+  let pr=null;try{pr=JSON.parse(lsGet(PROFILE_KEY)||'null')}catch(e){}
+  pr=pr||{first:'',last:''};
+  show('<h2>Krijo llogarinë tënde</h2><div class="sub">Shkruaj emrin dhe mbiemrin. Kundërshtarët të njohin me këtë emër; sa më shumë famë të kesh, aq më shumë shtete e mësojnë.</div>'+
+    (msg?'<div class="war">'+msg+'</div>':'')+
+    '<label>Emri<input id="inFirst" maxlength="20" autocomplete="given-name" value="'+esc(pr.first)+'"></label>'+
+    '<label>Mbiemri<input id="inLast" maxlength="20" autocomplete="family-name" value="'+esc(pr.last)+'"></label>'+
+    '<div class="row"><button data-a="createAcc">Vazhdo</button></div>');
+}
+ACTX.createAcc=()=>{
+  const cl=t=>String(t||'').replace(/\s+/g,' ').trim().slice(0,20);
+  const first=cl($('inFirst').value),last=cl($('inLast').value);
+  if(first.length<2||last.length<2){accountForm('Shkruaj emrin dhe mbiemrin (të paktën 2 shkronja secili).');return}
+  g.player={first,last,full:first+' '+last};
+  lsSet(PROFILE_KEY,JSON.stringify({first,last}));
+  hud();startMenu();
+};
+function bootMenu(){
+  const s=loadSaved();
+  if(validSnap(s)){
+    const y=1200+Math.floor((s.g.day-1)/YEAR_DAYS),own=s.cities.filter(c=>c.fac==='pl').length;
+    show('<h2>Mirë se u ktheve, '+esc(s.g.player.full)+'</h2><div class="sub">Dita '+s.g.day+' · Viti '+y+' · Flori '+Math.round(s.g.gold)+' · Famë '+Math.round(s.g.renown)+' · Qytete '+own+'/6</div><div class="row"><button data-a="continueSave">Vazhdo lojën</button><button data-a="newGame">Lojë e re</button></div>');
+  }else accountForm();
+}
+ACTX.continueSave=()=>{if(restoreSnapshot(loadSaved()))afterRestore();else accountForm('Ruajtja nuk u lexua dot. Nis një lojë të re.')};
+ACTX.newGame=()=>{init();hud();accountForm()};
+function openSaveMenu(){
+  const ok=saveGame();
+  show('<h2>Ruajtja e lojës</h2><div class="sub">'+(ok?'Loja u ruajt në këtë shfletues. Ruhet vetë çdo ditë loje dhe kur e mbyll faqen.':(g.started?'Ruajtja në shfletues nuk funksionon këtu. Merr kodin e ruajtjes dhe mbaje vetë.':'Zgjidh shtetin dhe qytetin para se të ruash.'))+'</div>'+
+    '<div class="row"><button data-a="saveExport">Merr kodin e ruajtjes</button><button data-a="saveImport">Fut kodin e ruajtjes</button></div>'+
+    '<div class="sub">Safari mund t’i fshijë të dhënat e një faqeje pas një jave pa e hapur. Kodi i ruajtjes është kopja më e sigurt.</div>'+
+    '<div class="row"><button data-a="saveReset">Lojë e re (fshin ruajtjen)</button><button data-a="close">Mbyll</button></div>');
+}
+ACTX.saveExport=()=>{
+  if(!g.started){say('Nis lojën para se të marrësh kodin.');return}
+  const code=JSON.stringify(snapshot());
+  show('<h2>Kodi i ruajtjes</h2><div class="sub">Kopjoje dhe ruaje diku (shënime, mesazh te vetja). Mund ta futësh më vonë te "Fut kodin".</div><textarea id="saveCode" readonly></textarea><div class="row"><button data-a="saveCopy">Kopjo</button><button data-a="saveMenu">Mbrapa</button></div>');
+  $('saveCode').value=code;
+};
+ACTX.saveMenu=()=>openSaveMenu();
+ACTX.saveCopy=()=>{
+  const t=$('saveCode');t.focus();t.select();
+  try{navigator.clipboard.writeText(t.value).then(()=>say('Kodi u kopjua.'),()=>{document.execCommand('copy')})}catch(e){try{document.execCommand('copy')}catch(e2){}}
+};
+ACTX.saveDownload=()=>{
+  try{
+    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(snapshot())],{type:'application/json'}));
+    a.download='kronikat-ruajtja.json';document.body.appendChild(a);a.click();a.remove();
+  }catch(e){say('Shkarkimi nuk funksionon këtu; përdor Kopjo.')}
+};
+ACTX.saveImport=()=>{
+  show('<h2>Fut kodin e ruajtjes</h2><div class="sub">Ngjite kodin që ke ruajtur. Do të zëvendësojë lojën aktuale.</div><textarea id="saveCode"></textarea><div class="row"><button data-a="saveImportGo">Ngarko</button><button data-a="saveMenu">Mbrapa</button></div>');
+};
+ACTX.saveImportGo=()=>{
+  let s=null;try{s=JSON.parse($('saveCode').value.trim())}catch(e){}
+  if(!validSnap(s)){say('Kodi nuk është i vlefshëm.');return}
+  if(restoreSnapshot(s)){saveGame();afterRestore();say('Loja u ngarkua.')}else say('Kodi nuk u ngarkua dot.');
+};
+ACTX.saveReset=()=>show('<h2>Lojë e re?</h2><div>Ruajtja aktuale do të fshihet përgjithmonë.</div><div class="row"><button data-a="saveResetYes">Po, fshije</button><button data-a="saveMenu">Anulo</button></div>');
+ACTX.saveResetYes=()=>{lsDel(SAVE_KEY);init();hud();accountForm()};
+setInterval(()=>{if(g&&g.started&&!document.hidden)saveGame()},15000);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame()});
+addEventListener('pagehide',saveGame);
 function nearCity(){return CITIES.reduce((a,b)=>Math.hypot(a.x-g.x,a.y-g.y)<Math.hypot(b.x-g.x,b.y-g.y)?a:b)}
 function hud(){
   const t=troopsN(),T=g.troops;
@@ -753,6 +1057,7 @@ function hud(){
   set('sPow',Math.round(power()));set('sInc','+'+inc+'/ditë');
   set('sCargo',g.cargo.reduce((a,b)=>a+b,0));set('sRen',Math.round(g.renown));set('sCities',ownCount());
   set('sNear',nearCity().name);
+  set('sName',g.player?g.player.full:'–');set('sKnown',knownCount()+'/'+STATES.filter(alive).length);
   $('bGenerals').textContent='Gjeneralët '+g.generals.length+'/5';
   $('bKingdoms').textContent='Mbretëritë '+Object.values(g.kingdoms).filter(k=>k.conquered).length;
 }
@@ -765,6 +1070,7 @@ $('bPause').onclick=()=>setRun(false);
 $('bGenerals').onclick=()=>openGenerals();
 $('bKingdoms').onclick=()=>openKingdoms();
 $('bDipl').onclick=()=>openDiplomacy();
+$('bSave').onclick=()=>openSaveMenu();
 [1,2,4,10].forEach(s=>$('b'+s).onclick=()=>{speed=s;setRun(true)});
 addEventListener('keydown',e=>{
   if(battle&&battle.manual){
@@ -893,7 +1199,7 @@ function renderCity(){
     b='<div>Garnizoni: <b>'+e.n+'</b> ushtarë mbrojnë mure të larta.</div><div class="sub" style="margin:0">Fuqia jote: '+Math.round(power())+' · fuqia e tyre: '+Math.round(e.n*e.s*e.def)+'</div>'+
       '<div class="row"><button data-a="siege">Fillo rrethimin</button></div>'+(hos?'':'<div class="sub war">Sulmi bën armiq të gjithë '+FAC[c.fac][0]+'.</div>');
   }
-  const ruler=c.fac!=='pl'&&g.rulers[c.fac]&&g.rulers[c.fac].status==='ruling'?'<div class="sub">Sunduesi: <b>'+g.rulers[c.fac].name+'</b> · '+g.rulers[c.fac].title+'</div>':'';
+  const ruler=c.fac!=='pl'&&g.rulers[c.fac]&&g.rulers[c.fac].status==='ruling'?'<div class="sub">Sunduesi: <b>'+g.rulers[c.fac].name+'</b> · '+g.rulers[c.fac].title+'<br>'+(g.known[c.fac]?'Të njeh si <b>'+PN()+'</b>.':'Nuk të njeh ende.')+'</div>':'';
   show('<h2>'+c.name+'</h2><div class="sub">'+cityHead(c)+'</div>'+ruler+tabs(c)+b+'<div class="row"><button data-a="close">Largohu</button></div>');
 }
 const ACT={
@@ -931,6 +1237,7 @@ const ACT={
   },
   mercJoin:()=>{
     const f=curCity.fac;if(g.merc||g.hostile[f])return;
+    learnYou(f,'mercenar');
     g.merc={fac:f,since:g.day,rank:'merc',offerAt:g.day+ri(2*YEAR_DAYS,3*YEAR_DAYS),earned:0};
     say('Hyre në shërbim të '+FAC[f][0]+' si mercenar (1–3 flori në ditë).');syncMerc();hud();renderCity();
   },
@@ -1106,22 +1413,22 @@ function openDiplomacy(sel){
     show(h);return;
   }
   const wars=g.wars;
-  h='<h2>Diplomacia</h2><div class="sub">Raporti yt me çdo shtet, nga 0 në 100. Mbi 50 është mirë, nën 50 keq, nën 40 shteti mund të të shpallë luftë për një kohë të caktuar. Të lësh të lirë ushtarët e kapur jep +2 deri +10; t’i ekzekutosh jep −2 deri −10.</div>';
+  h='<h2>Diplomacia</h2><div class="sub">Raporti yt me çdo shtet, nga 0 në 100. Mbi 50 është mirë, nën 50 keq, nën 40 shteti mund të të shpallë luftë për një kohë të caktuar. Të lësh të lirë ushtarët e kapur jep +2 deri +10; t’i ekzekutosh jep −2 deri −10. Sa më shumë famë të kesh, aq më shumë shtete e mësojnë emrin tënd: <b>'+PN()+'</b> (të njohin '+knownCount()+' nga '+AL.length+' shtete).</div>';
   h+='<div>Luftëra mes shteteve: '+(wars.length?wars.map(w=>'<b>'+FAC[w.a][0]+'</b>–<b>'+FAC[w.b][0]+'</b>').join(', '):'asnjë')+'.</div>';
   h+='<div class="sub" style="margin-top:0">Njësi të tregtuara mes shteteve deri tani: '+g.tradeUnits+'.</div>';
-  h+='<div class="tbl"><table><tr><th>Shteti</th><th class="r">Raporti</th><th>Gjendja</th><th></th></tr>';
+  h+='<div class="tbl"><table><tr><th>Shteti</th><th class="r">Raporti</th><th>Gjendja</th><th>Të njeh</th><th></th></tr>';
   AL.slice().sort((a,b)=>g.rel[b]-g.rel[a]).forEach(f=>{
     const r=g.rel[f],wl=wars.filter(w=>w.a===f||w.b===f).map(w=>FAC[w.a===f?w.b:w.a][0]);
     let st=g.hostile[f]?'<span class="war">në luftë me ty'+(g.hostileKind[f]==='declared'&&g.warUntil[f]?' (deri dita '+g.warUntil[f]+')':'')+'</span>':(g.merc&&g.merc.fac===f?'<span class="good">punëdhënësi yt</span>':'');
     if(wl.length)st+=(st?'<br>':'')+'<small>lufton me '+wl.join(', ')+'</small>';
-    h+='<tr><td>'+FAC[f][0]+'</td><td class="r '+relClass(r)+'">'+Math.round(r)+'</td><td>'+st+'</td><td class="r"><button data-a="diplState" data-v="'+f+'">Detaje</button></td></tr>';
+    h+='<tr><td>'+FAC[f][0]+'</td><td class="r '+relClass(r)+'">'+Math.round(r)+'</td><td>'+st+'</td><td>'+(g.known[f]?'<span class="good">po</span>':'<span style="color:var(--dim)">jo</span>')+'</td><td class="r"><button data-a="diplState" data-v="'+f+'">Detaje</button></td></tr>';
   });
   h+='</table></div><div class="row"><button data-a="close">Mbyll</button></div>';
   show(h);
 }
 function startMenu(){
   const fs=STATES.slice();
-  show('<h2>Zgjidh shtetin tënd</h2><div class="sub">Emrat bazohen te udhëheqësit e vitit 1200. Disa fraksione ishin republika ose bashkësi pa mbret të vetëm. Karakteri yt nis në një nga qytetet e shtetit.</div><div class="row">'+
+  show('<h2>Zgjidh shtetin tënd, '+PN()+'</h2><div class="sub">Emrat bazohen te udhëheqësit e vitit 1200. Disa fraksione ishin republika ose bashkësi pa mbret të vetëm. Karakteri yt nis në një nga qytetet e shtetit.</div><div class="row">'+
     fs.map(f=>'<button data-a="pickF" data-v="'+f+'"><span style="display:inline-block;width:10px;height:10px;background:'+FAC[f][1]+';margin-right:6px;border:1px solid #14100c"></span>'+FAC[f][0]+'<br><small>'+RULERS[f].name+'</small></button>').join('')+'</div>');
 }
 ACT.menu=startMenu;
@@ -1132,11 +1439,11 @@ ACT.pickF=f=>{
 };
 ACT.pickC=v=>{
   const c=CITIES[+v];
-  g.x=c.x;g.y=c.y;g.tx=g.ty=null;g.tcity=null;cam.follow=true;
+  g.x=c.x;g.y=c.y;g.tx=g.ty=null;g.tcity=null;cam.follow=true;g.started=true;
   g.log=[];
-  say('Je një kapiten i ri në '+c.name+' ('+FAC[c.fac][0]+'). Kliko një qytet në hartë që të nisesh.');
+  say('Je kapiteni '+PN()+' në '+c.name+' ('+FAC[c.fac][0]+'). Kliko një qytet në hartë që të nisesh.');
   say('Synimi: pushto 6 qytete dhe bëhu mbret.');
-  closeModal();
+  closeModal();saveGame();
   if(cam.ready){const[vw,vh]=vsize();cam.x=g.x-vw/cam.z/2;cam.y=g.y-vh/cam.z/2;clampCam()}
 };
 function leadershipSkill(){return g.generals.length?Math.max(...g.generals.map(x=>x.leadership)):0}
@@ -1168,12 +1475,16 @@ function doFlee(){
 }
 function garrison(c){return{n:c.garr,s:3,def:1.5,name:'Garnizoni i '+c.name,city:c}}
 function startFight(manual=false){
-  const p=enc;battle={n:p.n,s:p.s,def:1,name:p.name,src:p,round:0,order:'',msg:'',manual,playerX:145,playerY:200,armyX:250,armyY:200,enemyX:790};renderBattle();
+  const p=enc;
+  if(p.type==='pat'&&p.fac){
+    if(g.known[p.fac])say('«'+PN()+'!» — ushtarët e '+FAC[p.fac][0]+' të njohin.');else say('Ushtarët e '+FAC[p.fac][0]+' nuk e dinë kush je.');
+    learnYou(p.fac,'beteja');
+  }else if(p.type==='ban'&&g.renown>=40)say('«'+PN()+'!» thërrasin '+p.name+'.');battle={n:p.n,s:p.s,def:1,name:p.name,src:p,round:0,order:'',msg:'',manual,playerX:145,playerY:200,armyX:250,armyY:200,enemyX:790};renderBattle();
 }
 function startSiege(c,manual=false){
   if(c.fac!=='pl'&&!g.hostile[c.fac]){
     declareOnPlayer(c.fac,'attack');g.rel[c.fac]=Math.min(g.rel[c.fac]-15,30);
-    say(FAC[c.fac][0]+' të shpalli luftë. Paqja vjen kur raporti rritet mbi 40 (liro ushtarët e kapur).');
+    say(FAC[c.fac][0]+' i shpalli luftë '+PN()+'. Paqja vjen kur raporti rritet mbi 40 (liro ushtarët e kapur).');
   }
   const e=garrison(c);battle={n:e.n,s:e.s,def:e.def,name:e.name,city:c,round:0,msg:'',manual,playerX:145,playerY:200,armyX:250,armyY:200,enemyX:790};renderBattle();
 }
@@ -1273,13 +1584,14 @@ function endBattle(win){
     if(b.src){
       parties=parties.filter(x=>x!==b.src);
       if(b.src.generalId){const r=g.rulers[b.src.generalId];if(r&&r.status==='fieldGeneral'){markRuler(r,'captured');capturedRuler=r.id}}
-      if(b.src.type==='pat'){soldiersFac=b.src.fac;mercScore(b.src.fac,1)}
+      if(b.src.type==='pat'){soldiersFac=b.src.fac;mercScore(b.src.fac,1);learnYou(b.src.fac,'e mposhte patrullën')}
     }
     if(b.city){
       const c=b.city,df=c.fac;c.fac='pl';c.lvl=1;c.garr=20+c.pop*10;buildBorders();
       b.msg+=' Pushtove '+c.name+'. Të jep 2 flori në ditë (niveli 1).';
       say('Pushtove '+c.name+'!');
       if(df!=='pl'){
+        learnYou(df,'pushtove '+c.name);
         const wiped=!alive(df),r=g.rulers[df];
         if(wiped){
           const kingdom=g.kingdoms[df];
@@ -1304,7 +1616,7 @@ function endBattle(win){
     const fate=Math.random();
     if(fate<.16){
       show('<h2>Të ekzekutuan</h2><div>Armiku nuk të kurseu pas humbjes së betejës. Kronikat e tua mbarojnë këtu.</div><div class="row"><button data-a="again">Fillo lojë të re</button></div>');
-      ACT.again=()=>{init();closeModal();hud();startMenu()};
+      ACT.again=()=>{init();closeModal();hud();accountForm()};
     }else if(fate<.56){
       captivity={until:performance.now()+60000};
       show('<h2>Të zunë rob</h2><div>Armiku po të mban peng. Pas <b id="prisonTime">60</b> sekondash do të të lërë të lirë.</div><div class="sub">Koha numërohet edhe nëse loja është e pauzuar.</div>');
@@ -1331,12 +1643,13 @@ function victory(){
   if(g.won)return;g.won=true;
   show('<h2>Je mbret i Evropës!</h2><div>Në ditën '+g.day+' pushtove 6 qytete dhe ngrite flamurin tënd. Mund të vazhdosh të pushtosh dhe të përmirësosh mbretëritë e tua, ose ta nisësh lojën nga e para.</div><div class="row"><button data-a="continueVictory">Vazhdo lojën</button><button data-a="again">Fillo një lojë të re</button></div>');
   ACT.continueVictory=()=>closeModal();
-  ACT.again=()=>{init();closeModal();hud();startMenu()};
+  ACT.again=()=>{init();closeModal();hud();accountForm()};
 }
-  $('bHelp').onclick=()=>show('<h2>Si luhet</h2><div>Kliko një qytet për të udhëtuar. Zvarrit hartën për ta lëvizur dhe përdor rrotën ose butonat +/− për zmadhim. Hapësira e ndalon ose e nis kohën. Me shpejtësi 1× një ditë zgjat 96 sekonda (1 orë loje = 4 sekonda); 2×, 4× dhe 10× e shkurtojnë.</div><div>Në qytet blej e shit shpata, shigjeta dhe kuaj (deri në 100 copë stok), rekruto trupa dhe dëgjo thashetheme në tavernë. Shtetet tregtojnë edhe mes veti, kur nuk janë në luftë. Qytetet e tua kanë nivele 1–20: niveli L jep L+1 flori në ditë (2 deri 21); përmirësoji te skeda "Qyteti".</div><div>Banditët dhe patrullat më të fortë se ti të ndjekin, më të dobëtit ikin. Kliko mbi një ushtri për ta ndjekur. Pas fitores ndaj banditëve mund t’i rekrutosh menjëherë falas, t’i marrësh peng për t’i shitur në një qytet, ose t’i përmirësosh: shpatë → milic, shigjetë → harkëtar, kalë → kalorës. Ushtarët e shteteve të tjera mund t’i lësh të lirë (+2 deri +10 raport) ose t’i ekzekutosh (−2 deri −10).</div><div>Diplomacia: raporti me çdo shtet shkon 0–100. Mbi 50 është mirë, nën 50 keq, nën 40 shteti mund të të shpallë luftë për një kohë. Shtetet mund të hyjnë në luftë mes veti dhe të bëjnë paqe më vonë. Hape "Diplomacia" për ta parë.</div><div>Në kryeqytetin e një shteti mund të bëhesh mercenar (1–3 flori në ditë) dhe lufton kundër armiqve të tij derisa mbretërit të bëjnë paqe. Pas 2–3 vjetësh mund të të ofrohet posti i krahut të djathtë; kur mbreti vdes ke 50% shans të bëhesh mbret.</div><div>Pushto të gjitha qytetet e një shteti për ta mposhtur. Nëse bie vetëm kryeqyteti dhe mbreti ekzekutohet, vjen një mbret i ri. Mbretin e kapur mund ta marrësh si gjeneral, por ai mund të refuzojë. Pushto 6 qytete për fitore; pastaj mund të vazhdosh lojën.</div><div class="row"><button data-a="close">Mbyll</button></div>');
+  $('bHelp').onclick=()=>show('<h2>Si luhet</h2><div>Kliko një qytet për të udhëtuar. Zvarrit hartën për ta lëvizur dhe përdor rrotën ose butonat +/− për zmadhim. Hapësira e ndalon ose e nis kohën. Me shpejtësi 1× një ditë zgjat 96 sekonda (1 orë loje = 4 sekonda); 2×, 4× dhe 10× e shkurtojnë.</div><div>Në qytet blej e shit shpata, shigjeta dhe kuaj (deri në 100 copë stok), rekruto trupa dhe dëgjo thashetheme në tavernë. Shtetet tregtojnë edhe mes veti, kur nuk janë në luftë. Qytetet e tua kanë nivele 1–20: niveli L jep L+1 flori në ditë (2 deri 21); përmirësoji te skeda "Qyteti".</div><div>Banditët dhe patrullat më të fortë se ti të ndjekin, më të dobëtit ikin. Kliko mbi një ushtri për ta ndjekur. Pas fitores ndaj banditëve mund t’i rekrutosh menjëherë falas, t’i marrësh peng për t’i shitur në një qytet, ose t’i përmirësosh: shpatë → milic, shigjetë → harkëtar, kalë → kalorës. Ushtarët e shteteve të tjera mund t’i lësh të lirë (+2 deri +10 raport) ose t’i ekzekutosh (−2 deri −10).</div><div>Diplomacia: raporti me çdo shtet shkon 0–100. Mbi 50 është mirë, nën 50 keq, nën 40 shteti mund të të shpallë luftë për një kohë. Shtetet mund të hyjnë në luftë mes veti dhe të bëjnë paqe më vonë. Hape "Diplomacia" për ta parë.</div><div>Në kryeqytetin e një shteti mund të bëhesh mercenar (1–3 flori në ditë) dhe lufton kundër armiqve të tij derisa mbretërit të bëjnë paqe. Pas 2–3 vjetësh mund të të ofrohet posti i krahut të djathtë; kur mbreti vdes ke 50% shans të bëhesh mbret.</div><div>Pushto të gjitha qytetet e një shteti për ta mposhtur. Nëse bie vetëm kryeqyteti dhe mbreti ekzekutohet, vjen një mbret i ri. Mbretin e kapur mund ta marrësh si gjeneral, por ai mund të refuzojë. Pushto 6 qytete për fitore; pastaj mund të vazhdosh lojën.</div><div>Emri dhe mbiemri yt: kundërshtarët të njohin me të. Sa më shumë famë të kesh (nga betejat), aq më shumë shtete e mësojnë emrin tënd; vetëm ato mund të të shpallin luftë. Loja ruhet vetë çdo ditë loje dhe kur e mbyll faqen; butoni "Ruaj" jep edhe një kod kopjeje.</div><div class="row"><button data-a="close">Mbyll</button></div>');
 
 init();hud();setRun(false);resize();addEventListener('resize',resize);if(window.ResizeObserver)new ResizeObserver(resize).observe($('wrap'));
-startMenu();
+Object.assign(ACT,ACTX);
+bootMenu();
 requestAnimationFrame(loop);
 </script>
 
