@@ -284,7 +284,7 @@ function init(){
   say('Je një kapiten i ri në Paris, mes 35 shteteve të Evropës së vitit 1200. Kliko një qytet në hartë që të nisesh.');
   say('Synimi: pushto 6 qytete dhe bëhu mbret.');
 }
-function ensureG(){['allies','grace','captives','trade','helpWars','allyTry'].forEach(k=>{if(!g[k])g[k]={}});if(g.stay===undefined)g.stay=null;if(g.ally===undefined)g.ally=null}
+function ensureG(){['allies','grace','captives','trade','helpWars','allyTry'].forEach(k=>{if(!g[k])g[k]={}});if(g.stay===undefined)g.stay=null;if(g.ally===undefined)g.ally=null;(g.generals||[]).forEach(x=>{if(x.n===undefined)x.n=0;x.out=!!x.out})}
 function say(t){g.log.unshift(t);g.log=g.log.slice(0,4);$('log').innerHTML=g.log.map(l=>'<div>'+l+'</div>').join('')}
 function troopsN(){return g.troops.b+g.troops.m+g.troops.a+g.troops.k}
 function ownCount(){return CITIES.filter(c=>c.fac==='pl').length}
@@ -383,9 +383,9 @@ function insidePoly(x,y,pts){
   return inside;
 }
 function onLand(x,y){return LAND.some(p=>insidePoly(x,y,p))&&!insidePoly(x,y,SEA)}
-let BORD=[],TERRITORIES=[];
+let BORD=[],BORD2=[],TERRITORIES=[];
 function buildBorders(){
-  BORD=[];TERRITORIES=[];
+  BORD=[];BORD2=[];TERRITORIES=[];
   CITIES.forEach((a,i)=>{
     let pl=[[0,0,null],[W,0,null],[W,H,null],[0,H,null]];
     CITIES.forEach((b,j)=>{
@@ -406,7 +406,7 @@ function buildBorders(){
     if(pl.length>2)TERRITORIES.push({fac:a.fac,p:pl.map(q=>[q[0],q[1]])});
     for(let k=0;k<pl.length;k++){
       const p=pl[k],q=pl[(k+1)%pl.length],t=p[2];
-      if(t!==null&&t>i&&CITIES[t].fac!==a.fac)BORD.push([p[0],p[1],q[0],q[1]]);
+      if(t!==null&&t>i){(CITIES[t].fac!==a.fac?BORD:BORD2).push([p[0],p[1],q[0],q[1]])}
     }
   });
 }
@@ -424,8 +424,10 @@ function drawBorders(z){
   LAND.forEach(poly0=>{
     cx.save();
     cx.beginPath();poly0.forEach((q,i)=>i?cx.lineTo(q[0],q[1]):cx.moveTo(q[0],q[1]));cx.closePath();cx.clip();
+    cx.beginPath();BORD2.forEach(s=>{cx.moveTo(s[0],s[1]);cx.lineTo(s[2],s[3])});
+    cx.strokeStyle='rgba(17,13,10,.38)';cx.lineWidth=.5/z;cx.lineCap='round';cx.stroke();
     cx.beginPath();BORD.forEach(s=>{cx.moveTo(s[0],s[1]);cx.lineTo(s[2],s[3])});
-    cx.strokeStyle='rgba(17,13,10,.94)';cx.lineWidth=1.35/z;cx.lineCap='round';cx.stroke();
+    cx.strokeStyle='rgba(17,13,10,.94)';cx.lineWidth=1.1/z;cx.lineCap='round';cx.stroke();
     cx.restore();
   });
 }
@@ -802,7 +804,7 @@ function daily(){
   g.gold+=dailyIncome()+mercPay();
   g.morale=Math.min(100,g.morale+.6);
   regenStock();aiTrade();regenRecruits();
-  diplomacyDaily();kingsDaily();garrisonDaily();playerWarDaily();alliesDaily();perksDaily();stayDaily();
+  diplomacyDaily();kingsDaily();garrisonDaily();playerWarDaily();alliesDaily();perksDaily();generalsDaily();stayDaily();
   if(parties.filter(p=>p.type==='ban').length<Math.min(30,9+Math.floor(g.renown/60))&&Math.random()<.35)spawnBandit();
   Object.keys(g.hostile).forEach(f=>{if(g.hostile[f]&&!((g.grace[f]||0)>g.day)&&Math.random()<.35)spawnPatrol(f)});
   if(parties.length>60)parties.shift();
@@ -923,10 +925,11 @@ function stateTook(c,att,def,left){
     if(r&&r.named!==false&&r.status==='ruling'&&Math.random()<.4){markRuler(r,'dead');say('Mbreti '+r.name+' ra me kryeqytetin.');succeedAll()}
   }
 }
+function freeGen(p,n){const x=p.generalId&&g.generals.find(y=>y.id===p.generalId);if(x){x.out=false;x.n=n||0}}
 function armyArrive(p){
   const c=CITIES[p.destId];
-  if(!c){p.arrived=true;return}
-  if(c.fac===p.fac){c.garr+=p.n;p.arrived=true;return}
+  if(!c){p.arrived=true;freeGen(p,p.n);return}
+  if(c.fac===p.fac){c.garr+=p.n;p.arrived=true;freeGen(p,0);return}
   if(g.stay&&g.stay.city===c.id&&p.type==='inv'&&!g.allies[p.fac]){
     p.arrived=true;p.siege=true;setRun(false);stayDialog(p);return;
   }
@@ -934,9 +937,10 @@ function armyArrive(p){
 }
 function armyAssault(p){
   p.arrived=true;p.siege=false;parties=parties.filter(x=>x!==p);
-  const c=CITIES[p.destId];if(!c)return;
-  if(c.fac===p.fac){c.garr+=p.n;return}
+  const c=CITIES[p.destId];if(!c){freeGen(p,p.n);return}
+  if(c.fac===p.fac){c.garr+=p.n;freeGen(p,0);return}
   const A=p.n*3*(.85+Math.random()*.3),D=Math.max(3,c.garr*3*1.1);
+  freeGen(p,A>D?0:Math.floor(p.n*.15));
   if(A>D){
     const left=Math.max(5,Math.round(p.n*(1-D/(A*1.2)))),old=c.fac;
     if(p.type==='own'){
@@ -1026,6 +1030,24 @@ ACTX.allyBreak=()=>{
   delete g.allies[f];g.rel[f]=Math.max(0,g.rel[f]-10);say('E prishe aleancën me '+FAC[f][0]+'.');syncMerc();renderCity();
 };
 /* ---- përfitimet e postit ---- */
+// Gjeneralët krijojnë ushtri të vetën, rriten ngadalë, dhe sulmojnë vetëm shtete me të cilat je në luftë.
+function generalsDaily(){
+  g.generals.forEach(x=>{
+    if(x.out&&!parties.some(p=>p.generalId===x.id&&p.type==='own')){x.out=false;x.n=0}
+    if(x.out)return;
+    const cap=25+x.leadership;
+    if(x.n<cap)x.n=Math.min(cap,x.n+ri(1,3));
+    if(x.n<12||Math.random()>.15)return;
+    const hs=Object.keys(g.hostile).filter(f=>g.hostile[f]&&alive(f)&&!g.allies[f]&&!(g.merc&&g.merc.fac===f));
+    let best=null,bd=750;
+    hs.forEach(f=>CITIES.forEach(c=>{if(c.fac!==f||c.garr*1.15>x.n)return;const d=Math.hypot(c.x-g.x,c.y-g.y);if(d<bd){bd=d;best=c}}));
+    if(!best)return;
+    const n=x.n,k=Math.floor(n*.2),a=Math.floor(n*.25),m=n-k-a;
+    parties.push({type:'own',fac:'pl',x:g.x,y:g.y,destId:best.id,generalId:x.id,t:null,n,m,a,k,s:3,name:'Ushtria e '+x.name});
+    x.out=true;x.n=0;
+    say('Gjenerali '+x.name+' nisi me ushtrinë e tij drejt '+best.name+'.');
+  });
+}
 function perksDaily(){
   if(g.merc&&g.merc.rank==='right')g.troops[['m','m','a','k'][ri(0,3)]]++;
   if(Object.values(g.kingdoms).some(k=>k.conquered))for(let i=0;i<3;i++)g.troops[['m','m','a','k'][ri(0,3)]]++;
@@ -1332,7 +1354,7 @@ function hud(){
   set('sCargo',g.cargo.reduce((a,b)=>a+b,0));set('sRen',Math.round(g.renown));set('sCities',ownCount());
   set('sNear',nearCity().name);
   set('sName',g.player?g.player.full:'–');set('sKnown',knownCount()+'/'+STATES.filter(alive).length);
-  $('bGenerals').textContent='Gjeneralët '+g.generals.length+'/5';
+  $('bGenerals').textContent='Gjeneralët '+g.generals.length+'/10';
   $('bKingdoms').textContent='Mbretëritë '+Object.values(g.kingdoms).filter(k=>k.conquered).length;
 }
 function setRun(v){
@@ -1599,9 +1621,9 @@ function battleChoice(launch){
   show('<h2>Si dëshiron ta luftosh?</h2><div class="sub">Zgjidh si do të zhvillohet beteja.</div><div class="row"><button data-a="battleManual">Lufto vetë</button><button data-a="battleAuto">Simulo betejën</button><button data-a="battleCancel">Kthehu</button></div>');
 }
 function openGenerals(){
-  let html='<h2>Gjeneralët · '+g.generals.length+'/5</h2><div class="sub">Mund të marrësh gjeneralë vetëm nga sunduesit që kap pas pushtimit ose betejës.</div>';
+  let html='<h2>Gjeneralët · '+g.generals.length+'/10</h2><div class="sub">Mund të marrësh gjeneralë vetëm nga sunduesit që kap pas pushtimit ose betejës.</div>';
   if(!g.generals.length)html+='<div>Nuk ke gjeneralë ende. Mposht një shtet dhe vendos ta rekrutosh sunduesin e kapur.</div>';
-  g.generals.forEach(x=>{html+='<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><b>'+x.name+'</b><span>'+FAC[x.home][0]+' · Udhëheqje '+x.leadership+' · Fuqi +'+x.force+'</span></div>'});
+  g.generals.forEach(x=>{html+='<div class="row" style="justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0"><b>'+x.name+'</b><span>'+FAC[x.home][0]+' · Udhëheqje '+x.leadership+' · Fuqi +'+x.force+' · Ushtri '+(x.out?'në fushatë':(x.n||0))+'</span></div>'});
   html+='<div class="row"><button data-a="close">Mbyll</button></div>';show(html);
 }
 function openKingdoms(){
@@ -1622,8 +1644,8 @@ function offerRuler(id){
     return;
   }
   const stays=alive(r.home);
-  const recruitOk=r.recruitable!==false&&g.generals.length<5&&!r.refused;
-  const why=g.generals.length>=5?'Ke arritur kufirin prej 5 gjeneralësh.':(r.refused?r.name+' e refuzoi ofertën tënde.':'Mbreti mund të pranojë ose të refuzojë (shans 50-50).');
+  const recruitOk=r.recruitable!==false&&g.generals.length<10&&!r.refused;
+  const why=g.generals.length>=10?'Ke arritur kufirin prej 10 gjeneralësh.':(r.refused?r.name+' e refuzoi ofertën tënde.':'Mbreti mund të pranojë ose të refuzojë (shans 50-50).');
   show('<h2>Ke kapur '+r.name+'</h2><div class="sub">'+r.title+' · Udhëheqje '+r.leadership+' · Fuqi personale +'+r.force+'</div><div>Zgjidh fatin e sunduesit:</div>'+
     (stays?'<div class="sub">'+FAC[r.home][0]+' ende ka qytete; nëse e ekzekuton, në fron vjen një mbret i ri. Nëse e lë të lirë, raporti me këtë shtet rritet me 2–10 pikë.</div>':'')+
     '<div class="sub">'+why+'</div><div class="row"><button data-a="rulerRecruit" data-v="'+id+'" '+(recruitOk?'':'disabled')+'>Merre si gjeneral</button><button data-a="rulerExecute" data-v="'+id+'">Ekzekutoje</button><button data-a="rulerRelease" data-v="'+id+'">Liroje</button></div>');
@@ -1643,9 +1665,9 @@ function settleRuler(id,choice){
   const r=g.rulers[id];if(!r)return;
   const stays=alive(r.home);
   if(choice==='recruit'){
-    if(r.recruitable===false||g.generals.length>=5||r.refused)return;
+    if(r.recruitable===false||g.generals.length>=10||r.refused)return;
     if(Math.random()<.5){
-      markRuler(r,'recruited');g.generals.push({id:r.id,home:r.home,name:r.name,title:r.title,leadership:r.leadership,force:r.force});
+      markRuler(r,'recruited');g.generals.push({id:r.id,home:r.home,name:r.name,title:r.title,leadership:r.leadership,force:r.force,n:10,out:false});
       say(r.name+' pranoi të bëhet gjenerali yt.');
     }else{r.refused=true;say(r.name+' refuzoi të bëhet gjenerali yt.');offerRuler(id);return}
   }else if(choice==='execute'){
